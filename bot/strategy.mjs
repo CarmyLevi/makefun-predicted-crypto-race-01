@@ -133,9 +133,10 @@ export function targetWeights(closesBySymbol, opts = {}) {
   const out = new Map();
   for (const [sym, sig] of signals) {
     const tilt = sym === bestSym && bestAbs > 0.2 ? 1.3 : 0.85;
+    const regime = regimeScale(closesBySymbol[sym] ?? []);
     let w;
-    if (sig >= 0) w = Math.min(PER_SYMBOL_CAP, sig * PER_SYMBOL_CAP * tilt);
-    else w = allowShorts ? Math.max(-SHORT_SYMBOL_CAP, sig * SHORT_SYMBOL_CAP * tilt) : 0;
+    if (sig >= 0) w = Math.min(PER_SYMBOL_CAP, sig * PER_SYMBOL_CAP * tilt * regime);
+    else w = allowShorts ? Math.max(-SHORT_SYMBOL_CAP, sig * SHORT_SYMBOL_CAP * tilt * regime) : 0;
     out.set(sym, w * scale);
   }
   let gross = 0;
@@ -156,4 +157,62 @@ export function mppmGamma10(dailyReturns, gamma = 10) {
     sum += Math.pow(1 + r, 1 - gamma);
   }
   return (365 / (1 - gamma)) * Math.log(sum / rs.length) + 0; // +0 normalises -0
+}
+
+// --- Regime + trailing-stop overlays (Sunda Strait desk additions) ---
+// Trend regime from EMA slope agreement across two horizons: both the
+// fast (8/21) and slow (21/55) gaps pointing the same way is a clean
+// regime; disagreement means chop, where gamma=10 wants smaller size.
+export function regimeScore(closes) {
+  if (!Array.isArray(closes) || closes.length < 56) return 0;
+  const price = closes[closes.length - 1];
+  if (!(price > 0)) return 0;
+  const fastGap = (lastEma(closes, 8) - lastEma(closes, 21)) / price;
+  const slowGap = (lastEma(closes, 21) - lastEma(closes, 55)) / price;
+  const agree = Math.sign(fastGap) === Math.sign(slowGap) ? 1 : -1;
+  const strength = Math.tanh(Math.abs(fastGap) * 300) * 0.6
+    + Math.tanh(Math.abs(slowGap) * 300) * 0.4;
+  return agree * Math.max(0, Math.min(1, strength));
+}
+
+export function regimeScale(closes) {
+  const r = regimeScore(closes);
+  if (r >= 0.6) return 1.15; // clean trend: press a little harder
+  if (r >= 0.25) return 1;
+  if (r >= 0) return 0.8;
+  return 0.55; // horizons disagree: chop, defend the split
+}
+
+// Trailing stop on the split equity curve: once the split has banked
+// a peak gain, give back at most a third of it before scaling to 0.2.
+export function trailingStopScale(splitPeakReturn, splitReturn) {
+  if (!Number.isFinite(splitPeakReturn) || !Number.isFinite(splitReturn)) return 1;
+  if (splitPeakReturn < 0.004) return 1; // nothing banked yet
+  const giveBack = splitPeakReturn - splitReturn;
+  if (giveBack >= splitPeakReturn / 3) return 0.2;
+  if (giveBack >= splitPeakReturn / 5) return 0.5;
+  return 1;
+}
+
+// Dollar notional for a target weight, floored so dust orders that
+// only burn the tagged-order budget never reach the venue.
+export function positionNotionalUsd(weight, equity, minUsd = 250) {
+  if (!(equity > 0) || !Number.isFinite(weight)) return 0;
+  const usd = Math.abs(weight) * equity;
+  return usd < minUsd ? 0 : Math.round(usd * 100) / 100;
+}
+
+// Hours left in the current 12h split; the bot uses this to decide
+// whether a fresh position still has time to pay for its variance.
+export function splitHoursLeft(nowMs) {
+  const boundary = nowMs < SPLIT_MS ? SPLIT_MS : RACE_END_MS;
+  return Math.max(0, (boundary - nowMs) / 3600000);
+}
+
+export function lateSplitScale(nowMs) {
+  const h = splitHoursLeft(nowMs);
+  if (h <= 0.25) return 0; // flatten window handles the exit itself
+  if (h <= 1) return 0.5;
+  if (h <= 2) return 0.8;
+  return 1;
 }
