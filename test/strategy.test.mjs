@@ -1,6 +1,6 @@
 // Deterministic unit tests: no network, no clock, identical every run.
 import assert from "node:assert/strict";
-import { emaSeries, rsi, realizedVol, momentum, signalFor, drawdownScale, profitLockScale, riskScale, shouldFlatten, targetWeights, mppmGamma10, rebalanceDeltaUsd, RACE_END_MS, SPLIT_MS, PER_SYMBOL_CAP, GROSS_CAP } from "../bot/strategy.mjs";
+import { emaSeries, rsi, realizedVol, momentum, signalFor, drawdownScale, profitLockScale, riskScale, shouldFlatten, targetWeights, mppmGamma10, rebalanceDeltaUsd, regimeScore, regimeScale, trailingStopScale, positionNotionalUsd, splitHoursLeft, lateSplitScale, RACE_END_MS, SPLIT_MS, PER_SYMBOL_CAP, GROSS_CAP } from "../bot/strategy.mjs";
 import { computeBindNonce, base32Lower } from "../bot/bind.mjs";
 
 let passed = 0;
@@ -68,6 +68,31 @@ check("rebalance band holds small deltas", () => {
   assert.ok(rebalanceDeltaUsd(0.10, 10000, 0, 100) > 0);
   assert.ok(rebalanceDeltaUsd(0, 10000, 5, 100) < 0);
   assert.equal(rebalanceDeltaUsd(0.1, 0, 0, 100), 0);
+});
+const longUp = Array.from({ length: 90 }, (_, i) => 100 + i * 0.4);
+const chop = Array.from({ length: 90 }, (_, i) => 100 + (i % 2 === 0 ? 2 : -2));
+check("regime score rewards clean trend over chop", () => {
+  assert.ok(regimeScore(longUp) > 0.25);
+  assert.ok(regimeScale(longUp) >= 1);
+  assert.ok(regimeScale(chop) <= 1);
+  assert.equal(regimeScore([1, 2, 3]), 0);
+});
+check("trailing stop protects a banked split gain", () => {
+  assert.equal(trailingStopScale(0.002, 0.001), 1);
+  assert.equal(trailingStopScale(0.012, 0.011), 1);
+  assert.equal(trailingStopScale(0.012, 0.009), 0.5);
+  assert.equal(trailingStopScale(0.012, 0.007), 0.2);
+});
+check("notional floor drops dust orders", () => {
+  assert.equal(positionNotionalUsd(0.001, 100000), 0);
+  assert.equal(positionNotionalUsd(0.1, 100000), 10000);
+  assert.equal(positionNotionalUsd(0.1, 0), 0);
+});
+check("late split scale tapers into the boundary", () => {
+  assert.equal(splitHoursLeft(SPLIT_MS - 3600000), 1);
+  assert.equal(lateSplitScale(SPLIT_MS - 30 * 60000), 0.5);
+  assert.equal(lateSplitScale(SPLIT_MS - 10 * 60000), 0);
+  assert.equal(lateSplitScale(SPLIT_MS - 5 * 3600000), 1);
 });
 
 console.log(`PASS ${passed}`);
