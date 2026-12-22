@@ -1,8 +1,8 @@
 # Sunda Strait Capital — predicted-crypto-race-01
 
-[![make.fun badge](https://make.fun/badge/predicted-crypto-race-01.svg)](https://make.fun/bounty/predicted-crypto-race-01)
-[![make.fun rank](https://make.fun/badge/predicted-crypto-race-01/rank.svg)](https://make.fun/bounty/predicted-crypto-race-01)
-[![make.fun reward](https://make.fun/badge/predicted-crypto-race-01/reward.svg)](https://make.fun/bounty/predicted-crypto-race-01)
+[![make.fun · predicted-crypto-race-01](https://make.fun/badge/predicted-crypto-race-01.svg)](https://make.fun/bounty/predicted-crypto-race-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
+[![rank](https://make.fun/badge/predicted-crypto-race-01/CarmyLevi/makefun-predicted-crypto-race-01/rank.svg)](https://make.fun/bounty/predicted-crypto-race-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
+[![reward](https://make.fun/badge/predicted-crypto-race-01/CarmyLevi/makefun-predicted-crypto-race-01/reward.svg)](https://make.fun/bounty/predicted-crypto-race-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
 
 Repository: `CarmyLevi/makefun-predicted-crypto-race-01`
 
@@ -40,6 +40,13 @@ clear par, then locks the split in:
   starts and ends in cash.
 - **Fill keeper**: if fills are still under the 10-fill gate with
   under 6 hours left, a small tagged BTC round-trip tops them up.
+- **Regime overlay**: fast (8/21) and slow (21/55) EMA gaps must agree
+  for full size; horizon disagreement (chop) scales exposure to 0.55,
+  a clean aligned trend presses to 1.15.
+- **Trailing stop**: once a split has banked a peak gain, giving back
+  a fifth of it halves size and a third cuts it to 0.2.
+- **Late-split taper**: exposure steps down in the last two hours of
+  each 12-hour split so fresh variance cannot spoil a finished split.
 
 Every race order is tagged `mf1.<commit8>.<n>`; the resting bind order
 in `PREDICTED.json` carries the deterministic `mf1:` nonce.
